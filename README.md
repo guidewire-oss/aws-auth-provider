@@ -1,6 +1,8 @@
-# credential-provider-aws
+# aws-auth-provider
 
-A cluster credential provider for [cluster-gateway](https://github.com/oam-dev/cluster-gateway) that gives it access to Amazon EKS clusters.
+A cluster credential provider for [cluster-gateway](https://github.com/oam-dev/cluster-gateway) that gives it access to Amazon EKS clusters. With it, a hub cluster reaches an EKS spoke without a kubeconfig or any other long-lived credential stored on the hub.
+
+**Names.** The repository and the Go module are named `aws-auth-provider` (module path `github.com/kubevela/aws-auth-provider`). The things it installs keep the name `credential-provider-aws`: the binary, the image, the Helm chart, the ServiceAccount and the Lease. cluster-gateway knows the provider as `aws`.
 
 It runs as a pod on the hub cluster. cluster-gateway calls it over gRPC with a cluster name and a per-spoke config. The provider assumes an IAM role in the spoke's account and returns:
 
@@ -156,7 +158,11 @@ A spoke role can also be shared by several clusters of one account. Its trust po
 
 ## Install with Helm
 
-The chart is in `charts/credential-provider-aws`. It has not been installed on a real cluster yet, and the image it points at by default (`vishal210893/credential-provider-aws`) has not been built or published. Until it is, build and push the image yourself and set `image.repository` and `image.tag` to it.
+The chart is in `charts/credential-provider-aws`. The image it points at by default (`vishal210893/credential-provider-aws`) has not been published. Until it is, build and push the image yourself and set `image.repository` and `image.tag` to it.
+
+**Tested.** On 7 December 2026 the chart and the provider ran on two Amazon EKS 1.36 clusters, a hub and a spoke in one AWS account, with cluster-gateway and without KubeVela. EKS Pod Identity gave the provider its hub role, and the spoke mapped the spoke role through the `aws-auth` ConfigMap. A proxied read worked, a write was refused by RBAC, the token was renewed after about 11 minutes, and a wrong external ID, a wrong cluster name and a role outside `allowedRoles` were each refused.
+
+**Not tested on a cluster yet:** IRSA as the hub identity, a spoke that uses EKS access entries, a hub and a spoke in different AWS accounts, an account role in the chain, and more than one replica.
 
 ### Prerequisites
 
@@ -381,6 +387,11 @@ The replacement is a normal module version, so `go build` and the Docker build f
 Requires Go 1.27.
 
 ```
+git clone https://github.com/guidewire-oss/aws-auth-provider.git
+cd aws-auth-provider
+```
+
+```
 make build   # bin/credential-provider-aws
 make test        # all specs (Ginkgo), CGO_ENABLED=0, including the chart specs
 make lint        # go vet and gofmt
@@ -399,4 +410,4 @@ The specs include the SDK's conformance suite run against the provider. No spec 
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE).
+Licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE). Every Go source file carries the license header.
