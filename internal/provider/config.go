@@ -43,11 +43,14 @@ type Config struct {
 	Identity       string `json:"identity,omitempty"`
 }
 
-// SchemaJSON is the OpenAPI v3 schema of Config, published in the registration.
-const SchemaJSON = `{"type":"object","additionalProperties":false,"required":["clusterName","region","roleArn","externalId"],"properties":{"clusterName":{"type":"string","minLength":1},"region":{"type":"string","minLength":1},"roleArn":{"type":"string","pattern":"^arn:aws[a-z-]*:iam::[0-9]{12}:role/.+$"},"externalId":{"type":"string","minLength":1},"accountRoleArn":{"type":"string","pattern":"^arn:aws[a-z-]*:iam::[0-9]{12}:role/.+$"},"identity":{"type":"string","enum":["podIdentity","irsa"]}}}`
+// roleArnPattern is the role ARN pattern of SchemaJSON and roleArnRE. It holds no character
+// that JSON would need escaped.
+const roleArnPattern = `^arn:aws[a-z-]*:iam::[0-9]{12}:role/.+$`
 
-// roleArnRE is the role ARN pattern of SchemaJSON.
-var roleArnRE = regexp.MustCompile(`^arn:aws[a-z-]*:iam::[0-9]{12}:role/.+$`)
+// SchemaJSON is the OpenAPI v3 schema of Config, published in the registration.
+const SchemaJSON = `{"type":"object","additionalProperties":false,"required":["clusterName","region","roleArn","externalId"],"properties":{"clusterName":{"type":"string","minLength":1},"region":{"type":"string","minLength":1},"roleArn":{"type":"string","pattern":"` + roleArnPattern + `"},"externalId":{"type":"string","minLength":1},"accountRoleArn":{"type":"string","pattern":"` + roleArnPattern + `"},"identity":{"type":"string","enum":["podIdentity","irsa"]}}}`
+
+var roleArnRE = regexp.MustCompile(roleArnPattern)
 
 func decodeConfig(configJSON []byte) (Config, error) {
 	var c Config

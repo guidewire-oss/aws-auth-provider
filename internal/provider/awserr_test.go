@@ -63,6 +63,10 @@ var _ = Describe("awsError", func() {
 		Entry("a wrapped API error maps by its code", fmt.Errorf("operation error STS: %w", apiErr("AccessDenied")), denied, "sts:AssumeRole: AccessDenied: boom"),
 	)
 
+	It("keeps the cause of a non-API error in the chain", func() {
+		Expect(errors.Is(awsError("sts:AssumeRole", context.DeadlineExceeded), context.DeadlineExceeded)).To(BeTrue())
+	})
+
 	responseErr := func(requestID string, err error) error {
 		return &smithy.OperationError{ServiceID: "STS", OperationName: "AssumeRole", Err: &awshttp.ResponseError{
 			ResponseError: &smithyhttp.ResponseError{Response: &smithyhttp.Response{Response: &http.Response{StatusCode: 403}}, Err: err},

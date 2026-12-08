@@ -75,12 +75,14 @@ var _ = Describe("eksToken", func() {
 		Expect(err).To(HaveOccurred())
 	})
 
-	It("signs different cluster names differently", func() {
-		a, err := eksToken(ctx, presigner(""), "eks-spoke-a")
-		Expect(err).NotTo(HaveOccurred())
-		b, err := eksToken(ctx, presigner(""), "eks-spoke-b")
-		Expect(err).NotTo(HaveOccurred())
-		Expect(decode(a).Query().Get("X-Amz-Signature")).NotTo(Equal(decode(b).Query().Get("X-Amz-Signature")))
+	It("signs each cluster name into the x-k8s-aws-id header", func() {
+		fake := &fakeAWS{}
+		p := fake.Presigner("us-west-2", staticCreds("ASIAFAKEKEY", secret, ""))
+		for _, cluster := range []string{"eks-spoke-a", "eks-spoke-b"} {
+			_, err := eksToken(ctx, p, cluster)
+			Expect(err).NotTo(HaveOccurred())
+		}
+		Expect(fake.Presigns()).To(Equal([]presignCall{{CallerKey: "ASIAFAKEKEY", ClusterName: "eks-spoke-a"}, {CallerKey: "ASIAFAKEKEY", ClusterName: "eks-spoke-b"}}))
 	})
 
 	It("never puts the secret access key in the token", func() {

@@ -39,7 +39,7 @@ func awsError(op string, err error) error {
 	}
 	var apiErr smithy.APIError
 	if !errors.As(err, &apiErr) {
-		return sdk.Unavailable(fmt.Errorf("%s: %s%s", op, err, reqID))
+		return sdk.Unavailable(fmt.Errorf("%s: %w%s", op, err, reqID))
 	}
 	e := fmt.Errorf("%s: %s: %s%s", op, apiErr.ErrorCode(), apiErr.ErrorMessage(), reqID)
 	switch apiErr.ErrorCode() {

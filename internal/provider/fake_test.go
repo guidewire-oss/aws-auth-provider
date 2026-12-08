@@ -84,7 +84,7 @@ func (f *fakeAWS) STS(region string, creds aws.CredentialsProvider) stsAPI {
 
 func (f *fakeAWS) Presigner(region string, creds aws.CredentialsProvider) presignAPI {
 	f.record("presigner", region)
-	return fakePresigner{f, creds}
+	return fakePresigner{f, region, creds}
 }
 
 func (f *fakeAWS) EKS(region string, creds aws.CredentialsProvider) eksAPI {
@@ -150,8 +150,9 @@ func (s fakeSTS) AssumeRole(ctx context.Context, in *sts.AssumeRoleInput, _ ...f
 }
 
 type fakePresigner struct {
-	f     *fakeAWS
-	creds aws.CredentialsProvider
+	f      *fakeAWS
+	region string
+	creds  aws.CredentialsProvider
 }
 
 // PresignGetCallerIdentity signs locally with the real STS presigner, which needs no network,
@@ -164,7 +165,7 @@ func (p fakePresigner) PresignGetCallerIdentity(ctx context.Context, in *sts.Get
 	if p.f.PresignErr != nil {
 		return nil, p.f.PresignErr
 	}
-	out, err := sts.NewPresignClient(sts.New(sts.Options{Region: "us-west-2", Credentials: p.creds})).PresignGetCallerIdentity(ctx, in, optFns...)
+	out, err := sts.NewPresignClient(sts.New(sts.Options{Region: p.region, Credentials: p.creds})).PresignGetCallerIdentity(ctx, in, optFns...)
 	if err != nil {
 		return nil, err
 	}

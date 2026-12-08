@@ -58,7 +58,7 @@ func assumeRole(ctx context.Context, client stsAPI, roleArn string, cfg Config, 
 	if err != nil {
 		return nil, awsError("sts:AssumeRole for cluster "+cluster, err)
 	}
-	if out == nil || out.Credentials == nil || out.Credentials.AccessKeyId == nil || out.Credentials.SecretAccessKey == nil || out.Credentials.SessionToken == nil {
+	if out == nil || out.Credentials == nil || out.Credentials.AccessKeyId == nil || out.Credentials.SecretAccessKey == nil || out.Credentials.SessionToken == nil || out.Credentials.Expiration == nil {
 		return nil, sdk.Unavailable(fmt.Errorf("sts:AssumeRole for cluster %s: no credentials returned for %s", cluster, roleArn))
 	}
 	creds := aws.Credentials{

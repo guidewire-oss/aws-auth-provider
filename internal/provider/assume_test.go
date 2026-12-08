@@ -132,5 +132,6 @@ var _ = Describe("spokeSession", func() {
 		Entry("AccessKeyId", func(c *types.Credentials) { c.AccessKeyId = nil }),
 		Entry("SecretAccessKey", func(c *types.Credentials) { c.SecretAccessKey = nil }),
 		Entry("SessionToken", func(c *types.Credentials) { c.SessionToken = nil }),
+		Entry("Expiration", func(c *types.Credentials) { c.Expiration = nil }),
 	)
 })

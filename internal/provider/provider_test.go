@@ -19,9 +19,11 @@ package provider
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -290,9 +292,12 @@ var _ = Describe("Provider", func() {
 		})
 
 		It("builds every client of GetCredential for the config's region", func() {
-			_, err := getCredential()
+			cred, err := getCredential()
 			Expect(err).NotTo(HaveOccurred())
 			Expect(fake.Regions()).To(Equal([]clientRegion{{"sts", "eu-central-1"}, {"sts", "eu-central-1"}, {"presigner", "eu-central-1"}}))
+			signed, err := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(cred.Token, "k8s-aws-v1."))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(string(signed)).To(HavePrefix("https://sts.eu-central-1.amazonaws.com/"))
 		})
 
 		It("builds every client of DescribeCluster for the config's region", func() {
