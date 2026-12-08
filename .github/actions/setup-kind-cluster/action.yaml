@@ -16,6 +16,9 @@ runs:
   steps:
     - name: Create kind cluster
       shell: bash
+      env:
+        KIND_VERSION: ${{ inputs.kind-version }}
+        K8S_VERSION: ${{ inputs.k8s-version }}
       run: |
-        go install sigs.k8s.io/kind@${{ inputs.kind-version }}
-        kind create cluster --image=kindest/node:${{ inputs.k8s-version }}
+        go install "sigs.k8s.io/kind@$KIND_VERSION"
+        kind create cluster --image="kindest/node:$K8S_VERSION" --wait 5m

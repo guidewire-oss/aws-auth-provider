@@ -409,16 +409,16 @@ Workflows in `.github/workflows`:
 
 | Workflow | When it runs | What it does |
 |---|---|---|
-| `go.yml` | PR to `main`, push to `main` | golangci-lint, gofmt, go vet, license header, `go mod tidy` diff, multi-arch image build without push |
-| `unit-test.yml` | same | Go specs with a coverage profile uploaded as an artifact |
-| `chart-test.yml` | same | `make chart-lint` and `make chart-test` |
+| `go.yml` | PR to `main`, push to `main` | golangci-lint, gofmt, go vet, license header, `go mod tidy` diff; on PRs only, a multi-arch image build without push |
+| `unit-test.yml` | same | Go specs, the chart specs included, with a coverage profile uploaded as an artifact |
+| `chart-test.yml` | same | `make chart-lint` |
 | `e2e-test.yml` | same | kind cluster, then `make e2e-image` and `make e2e` |
-| `trivy-scan.yml` | PR to `main` | Builds the image, scans it with Trivy, uploads the SARIF |
-| `commit-lint.yml` | PR to `main` | Checks the PR title starts with a conventional prefix such as `feat:` or `fix(chart):` |
-| `codeql-analysis.yml` | push to `main`, weekly | CodeQL for Go |
+| `trivy-scan.yml` | PR to `main` | Builds the image, scans it with Trivy, uploads the SARIF; advisory, findings do not fail the PR |
+| `commit-lint.yml` | PR to `main` | Checks the PR title starts with a conventional prefix such as `feat:`, `fix(chart):` or `feat!:` |
+| `codeql-analysis.yml` | PR to `main`, push to `main`, weekly | CodeQL for Go |
 | `registry.yml` | push to `main`, tags `v*` | Builds and pushes linux/amd64 and linux/arm64, generates an SBOM, signs the image and attests the SBOM with keyless cosign |
 | `chart.yml` | tags `v*` | Checks the tag equals the chart's `appVersion`, packages the chart and pushes it to GHCR |
-| `release.yml` | tags `v*` | Creates the GitHub Release with generated notes and the chart package |
+| `release.yml` | tags `v*` | Checks the tag equals the chart's `appVersion`, then creates the GitHub Release with generated notes and the chart package |
 
 Images go to `ghcr.io/<owner>/oamdev/credential-provider-aws` and, when Docker Hub is configured, `docker.io/oamdev/credential-provider-aws`. The tag is `latest` for `main` and the git tag for `v*`. The chart goes to `oci://ghcr.io/<owner>/charts`.
 

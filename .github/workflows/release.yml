@@ -11,14 +11,23 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-22.04
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4.3.1
-        with:
-          version: v4.1.4
+      - uses: ./.github/actions/env-setup
+
+      - name: Check the tag matches the chart's appVersion
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          app_version=$(sed -n 's/^appVersion: *"\{0,1\}\([^"]*\)"\{0,1\} *$/\1/p' charts/credential-provider-aws/Chart.yaml)
+          if [ "$TAG" != "$app_version" ]; then
+            echo "tag $TAG does not match the chart's appVersion $app_version" >&2
+            exit 1
+          fi
 
       - name: Package the chart
         env:

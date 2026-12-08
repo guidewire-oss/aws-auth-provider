@@ -18,6 +18,7 @@ env:
 jobs:
   lint:
     runs-on: ubuntu-22.04
+    timeout-minutes: 15
     permissions:
       contents: read
       pull-requests: read
@@ -31,6 +32,7 @@ jobs:
 
   checks:
     runs-on: ubuntu-22.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/env-setup
@@ -46,7 +48,10 @@ jobs:
           git diff --exit-code go.mod go.sum
 
   image-build:
+    # registry.yml builds and pushes the image on main.
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-22.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
