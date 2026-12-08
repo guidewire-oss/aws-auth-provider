@@ -1,0 +1,59 @@
+# A stand-in for the EKS Pod Identity agent: nginx serves a fixed credentials document.
+# The keys are fake on purpose; AWS rejects them, which is what the suite asserts.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fake-pod-identity
+data:
+  credentials.json: |
+    {
+      "AccessKeyId": "E2EFAKEACCESSKEYID00",
+      "SecretAccessKey": "e2e-fake-secret-access-key-not-real",
+      "Token": "e2e-fake-session-token-not-real",
+      "Expiration": "2099-01-01T00:00:00Z"
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fake-pod-identity
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: fake-pod-identity
+  template:
+    metadata:
+      labels:
+        app: fake-pod-identity
+    spec:
+      containers:
+        - name: nginx
+          image: nginx:1.27-alpine
+          ports:
+            - name: http
+              containerPort: 80
+          readinessProbe:
+            httpGet:
+              path: /credentials.json
+              port: http
+          volumeMounts:
+            - name: credentials
+              mountPath: /usr/share/nginx/html
+              readOnly: true
+      volumes:
+        - name: credentials
+          configMap:
+            name: fake-pod-identity
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fake-pod-identity
+spec:
+  selector:
+    app: fake-pod-identity
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

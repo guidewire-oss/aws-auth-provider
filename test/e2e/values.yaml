@@ -1,0 +1,12 @@
+# Chart values for the end-to-end suite. The suite sets image.repository and image.tag from E2E_IMAGE.
+# The namespace here must match the namespace constant in suite_test.go.
+image:
+  pullPolicy: IfNotPresent
+gateway:
+  secretNamespace: credential-provider-aws-e2e
+  serviceAccount: e2e-gateway
+allowedRoles:
+  - arn:aws:iam::123456789012:role/e2e-allowed
+extraEnv:
+  - name: AWS_CONTAINER_CREDENTIALS_FULL_URI
+    value: http://fake-pod-identity.credential-provider-aws-e2e.svc/credentials.json

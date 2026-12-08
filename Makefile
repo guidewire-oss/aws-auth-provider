@@ -22,3 +22,14 @@ chart-lint:
 
 chart-test:
 	CGO_ENABLED=0 go test ./test/chart/
+
+.PHONY: e2e-image e2e
+
+E2E_IMAGE ?= credential-provider-aws:e2e
+
+e2e-image:
+	docker build -t $(E2E_IMAGE) .
+
+# Runs against the cluster of the current kubeconfig; see "End-to-end tests" in the README.
+e2e:
+	E2E_IMAGE=$(E2E_IMAGE) CGO_ENABLED=0 go test -tags e2e ./test/e2e/... -v -timeout 15m
