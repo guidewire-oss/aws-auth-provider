@@ -424,7 +424,7 @@ Images go to `ghcr.io/<owner>/oamdev/credential-provider-aws` and, when Docker H
 
 Docker Hub publishing needs the repository secrets `DOCKER_USERNAME` and `DOCKER_PASSWORD`. Without both, the workflow pushes to GHCR only. Use a Docker Hub access token with Read & Write permission as the password.
 
-The image is built from `golang:1.27` and runs on `gcr.io/distroless/static:nonroot` as the numeric user `65532:65532`, so `runAsNonRoot: true` works without `runAsUser`.
+The image is built from `golang:1.27.1` and runs on `gcr.io/distroless/static:nonroot` as the numeric user `65532:65532`, so `runAsNonRoot: true` works without `runAsUser`.
 
 The specs include the SDK's conformance suite run against the provider. No spec calls AWS or any network beyond loopback.
 
