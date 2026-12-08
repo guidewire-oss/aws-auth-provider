@@ -158,7 +158,7 @@ A spoke role can also be shared by several clusters of one account. Its trust po
 
 ## Install with Helm
 
-The chart is in `charts/credential-provider-aws`. The image it points at by default (`vishal210893/credential-provider-aws`) has not been published. Until it is, build and push the image yourself and set `image.repository` and `image.tag` to it.
+The chart is in `charts/credential-provider-aws`. The image it points at by default (`oamdev/credential-provider-aws`) is published by the release workflows below. Until the first release exists, build and push the image yourself and set `image.repository` and `image.tag` to it.
 
 **Tested.** On 7 December 2026 the chart and the provider ran on two Amazon EKS 1.36 clusters, a hub and a spoke in one AWS account, with cluster-gateway and without KubeVela. EKS Pod Identity gave the provider its hub role, and the spoke mapped the spoke role through the `aws-auth` ConfigMap. A proxied read worked, a write was refused by RBAC, the token was renewed after about 11 minutes, and a wrong external ID, a wrong cluster name and a role outside `allowedRoles` were each refused.
 
@@ -226,7 +226,7 @@ Every pod is ready once its process serves. The leader is the pod that holds the
 
 | Value | Default | Meaning |
 |---|---|---|
-| `image.repository` | `vishal210893/credential-provider-aws` | Image repository. |
+| `image.repository` | `oamdev/credential-provider-aws` | Image repository. |
 | `image.tag` | `""` | Image tag. Empty uses the chart's `appVersion` (`v0.1.0`), the tag the release pushes. |
 | `image.pullPolicy` | `IfNotPresent` | When the kubelet pulls the image. |
 | `imagePullSecrets` | `[]` | Secrets used to pull the image from a private registry. |
@@ -397,7 +397,7 @@ cd aws-auth-provider
 ```
 make build   # bin/credential-provider-aws
 make test        # all specs (Ginkgo), CGO_ENABLED=0, including the chart specs
-make lint        # go vet and gofmt
+make lint        # golangci-lint, go vet, gofmt and the license header check
 make image       # docker build -t credential-provider-aws:dev .
 make chart-lint  # helm lint on the chart
 make chart-test  # only the chart specs
@@ -405,7 +405,24 @@ make chart-test  # only the chart specs
 
 The chart specs run `helm template` and fail when `helm` is not on the PATH.
 
-Pushing a tag such as `v0.1.0` runs the release workflow. It checks that the tag equals the chart's `appVersion`, runs the specs, and pushes `vishal210893/credential-provider-aws:<tag>` for linux/amd64 and linux/arm64. It needs the repository secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`; for the token, use a Docker Hub personal access token with Read & Write permission only. A personal token cannot be limited to one repository; an organization access token can, if the image moves to an organization.
+Workflows in `.github/workflows`:
+
+| Workflow | When it runs | What it does |
+|---|---|---|
+| `go.yml` | PR to `main`, push to `main` | golangci-lint, gofmt, go vet, license header, `go mod tidy` diff, multi-arch image build without push |
+| `unit-test.yml` | same | Go specs with a coverage profile uploaded as an artifact |
+| `chart-test.yml` | same | `make chart-lint` and `make chart-test` |
+| `e2e-test.yml` | same | kind cluster, then `make e2e-image` and `make e2e` |
+| `trivy-scan.yml` | PR to `main` | Builds the image, scans it with Trivy, uploads the SARIF |
+| `commit-lint.yml` | PR to `main` | Checks the PR title starts with a conventional prefix such as `feat:` or `fix(chart):` |
+| `codeql-analysis.yml` | push to `main`, weekly | CodeQL for Go |
+| `registry.yml` | push to `main`, tags `v*` | Builds and pushes linux/amd64 and linux/arm64, generates an SBOM, signs the image and attests the SBOM with keyless cosign |
+| `chart.yml` | tags `v*` | Checks the tag equals the chart's `appVersion`, packages the chart and pushes it to GHCR |
+| `release.yml` | tags `v*` | Creates the GitHub Release with generated notes and the chart package |
+
+Images go to `ghcr.io/<owner>/oamdev/credential-provider-aws` and, when Docker Hub is configured, `docker.io/oamdev/credential-provider-aws`. The tag is `latest` for `main` and the git tag for `v*`. The chart goes to `oci://ghcr.io/<owner>/charts`.
+
+Docker Hub publishing needs the repository secrets `DOCKER_USERNAME` and `DOCKER_PASSWORD`. Without both, the workflow pushes to GHCR only. Use a Docker Hub access token with Read & Write permission as the password.
 
 The image is built from `golang:1.27` and runs on `gcr.io/distroless/static:nonroot` as the numeric user `65532:65532`, so `runAsNonRoot: true` works without `runAsUser`.
 

@@ -1,6 +1,6 @@
 image:
   # Image repository of the provider.
-  repository: vishal210893/credential-provider-aws
+  repository: oamdev/credential-provider-aws
   # Image tag; empty uses the chart's appVersion.
   tag: ""
   # When the kubelet pulls the image.
