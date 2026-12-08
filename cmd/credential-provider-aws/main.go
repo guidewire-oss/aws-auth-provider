@@ -32,7 +32,7 @@ import (
 	"github.com/spf13/pflag"
 	"k8s.io/utils/clock"
 
-	"github.com/vishal210893/credential-provider-aws/internal/provider"
+	"github.com/kubevela/aws-auth-provider/internal/provider"
 )
 
 func main() {

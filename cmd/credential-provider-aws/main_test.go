@@ -25,7 +25,7 @@ import (
 	. "github.com/onsi/gomega"
 	"github.com/spf13/pflag"
 
-	"github.com/vishal210893/credential-provider-aws/internal/provider"
+	"github.com/kubevela/aws-auth-provider/internal/provider"
 )
 
 var _ = Describe("build", func() {

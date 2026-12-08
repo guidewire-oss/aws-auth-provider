@@ -1,4 +1,4 @@
-module github.com/vishal210893/credential-provider-aws
+module github.com/kubevela/aws-auth-provider
 
 go 1.27.1
 
