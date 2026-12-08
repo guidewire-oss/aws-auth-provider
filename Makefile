@@ -32,4 +32,4 @@ e2e-image:
 
 # Runs against the cluster of the current kubeconfig; see "End-to-end tests" in the README.
 e2e:
-	E2E_IMAGE=$(E2E_IMAGE) CGO_ENABLED=0 go test -tags e2e ./test/e2e/... -v -timeout 15m
+	E2E_IMAGE=$(E2E_IMAGE) CGO_ENABLED=0 go test -tags e2e ./test/e2e/... -count=1 -v -timeout 15m

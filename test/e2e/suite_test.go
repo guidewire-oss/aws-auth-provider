@@ -46,7 +46,6 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/util/httpstream"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/kubernetes/scheme"
@@ -220,9 +219,12 @@ func leaderPod() (string, string) {
 	Expect(err).NotTo(HaveOccurred(), "endpoint %q", endpoint)
 	Expect(port).To(Equal(strconv.Itoa(grpcPort)), "endpoint %q", endpoint)
 	Expect(net.ParseIP(host)).NotTo(BeNil(), "endpoint %q does not hold a pod IP", endpoint)
-	svc, err := kube.CoreV1().Services(namespace).Get(ctx, name, metav1.GetOptions{})
+	// The Deployment always exists; the chart renders the Service only with tls.secretName.
+	d, err := kube.AppsV1().Deployments(namespace).Get(ctx, name, metav1.GetOptions{})
 	Expect(err).NotTo(HaveOccurred())
-	pods, err := kube.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{LabelSelector: labels.SelectorFromSet(svc.Spec.Selector).String()})
+	selector, err := metav1.LabelSelectorAsSelector(d.Spec.Selector)
+	Expect(err).NotTo(HaveOccurred())
+	pods, err := kube.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{LabelSelector: selector.String()})
 	Expect(err).NotTo(HaveOccurred())
 	for _, p := range pods.Items {
 		if p.Status.PodIP == host {
