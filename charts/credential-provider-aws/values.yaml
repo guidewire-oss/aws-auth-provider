@@ -17,7 +17,8 @@ gateway:
   # ServiceAccount cluster-gateway runs as: the only caller the provider accepts.
   serviceAccount: kubevela-cluster-gateway
 
-# Extra labels on every object and on the pods; never added to selectors.
+# Extra labels on every object and on the pods; never added to selectors. Values are rendered as strings.
+# The chart refuses keys it sets itself (app.kubernetes.io/name, instance, version, managed-by, helm.sh/chart).
 commonLabels: {}
 
 # Number of pods. Every pod is ready and only the leader serves: it advertises its own pod IP in the
@@ -62,7 +63,8 @@ networkPolicy:
   gatewayPodLabels: {}
 
 podDisruptionBudget:
-  # Render a PodDisruptionBudget (minAvailable 1) when replicas is above 1.
+  # Render a PodDisruptionBudget (minAvailable 1); it renders only when enabled and replicas is above 1.
+  # With tls.secretName only the leader is ready, so draining the leader's node hangs until the pod is deleted.
   enabled: false
 
 # How often the leader checks that its cloud identity works.

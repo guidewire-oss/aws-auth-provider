@@ -105,6 +105,7 @@ var _ = Describe("RBAC", func() {
 		objs, err := render(name, "hub-system", values)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(as[rbacv1.Role](objs.one("Role", name)).Namespace).To(Equal("hub-system"))
+		Expect(as[corev1.ServiceAccount](objs.one("ServiceAccount", name)).Namespace).To(Equal("hub-system"))
 		Expect(as[rbacv1.RoleBinding](objs.one("RoleBinding", name)).Subjects).To(Equal(serviceAccountSubject("hub-system")))
 		Expect(as[rbacv1.ClusterRoleBinding](objs.one("ClusterRoleBinding", name+"-hub-system")).Subjects).To(Equal(serviceAccountSubject("hub-system")))
 	})

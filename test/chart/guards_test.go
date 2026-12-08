@@ -69,6 +69,14 @@ var _ = Describe("guards", func() {
 		Entry("leaderElection.renewDeadline without a unit", "vela-system", minimal+"leaderElection:\n  renewDeadline: \"10\"\n", "leaderElection.renewDeadline (10) must be a duration"),
 		Entry("leaderElection.retryPeriod with a space", "vela-system", minimal+"leaderElection:\n  retryPeriod: 2 s\n", "leaderElection.retryPeriod (2 s) must be a duration"),
 		Entry("healthCheckInterval with a long unit", "vela-system", minimal+"healthCheckInterval: 30sec\n", "healthCheckInterval (30sec) must be a duration"),
+		Entry("irsa.roleArn a role name", "vela-system", minimal+"irsa:\n  roleArn: vela-credential-provider\n", `irsa.roleArn ("vela-credential-provider") is not a role ARN`),
+		Entry("irsa.roleArn with a trailing space", "vela-system", minimal+"irsa:\n  roleArn: \"arn:aws:iam::111111111111:role/vela \"\n", "irsa.roleArn (\"arn:aws:iam::111111111111:role/vela \") is not a role ARN"),
+		Entry("irsa.roleArn not a string", "vela-system", minimal+"irsa:\n  roleArn: 5\n", `irsa.roleArn ("5") is not a role ARN`),
+		Entry("commonLabels sets app.kubernetes.io/name", "vela-system", minimal+"commonLabels:\n  app.kubernetes.io/name: other\n", "commonLabels.app.kubernetes.io/name is set by the chart"),
+		Entry("commonLabels sets app.kubernetes.io/instance", "vela-system", minimal+"commonLabels:\n  app.kubernetes.io/instance: other\n", "commonLabels.app.kubernetes.io/instance is set by the chart"),
+		Entry("commonLabels sets app.kubernetes.io/version", "vela-system", minimal+"commonLabels:\n  app.kubernetes.io/version: other\n", "commonLabels.app.kubernetes.io/version is set by the chart"),
+		Entry("commonLabels sets app.kubernetes.io/managed-by", "vela-system", minimal+"commonLabels:\n  app.kubernetes.io/managed-by: other\n", "commonLabels.app.kubernetes.io/managed-by is set by the chart"),
+		Entry("commonLabels sets helm.sh/chart", "vela-system", minimal+"commonLabels:\n  helm.sh/chart: other\n", "commonLabels.helm.sh/chart is set by the chart"),
 	)
 
 	DescribeTable("accept the values the binary accepts",

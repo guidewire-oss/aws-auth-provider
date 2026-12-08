@@ -8,13 +8,23 @@ app.kubernetes.io/name: {{ include "credential-provider-aws.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 
-{{- define "credential-provider-aws.labels" -}}
+{{- define "credential-provider-aws.fixedLabels" -}}
 {{ include "credential-provider-aws.selectorLabels" . }}
 app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version }}
-{{- with .Values.commonLabels }}
-{{ toYaml . }}
+{{- end }}
+
+{{/* commonLabels may not override a fixed label; values are quoted, and toJson keeps numbers out of exponent form. */}}
+{{- define "credential-provider-aws.labels" -}}
+{{- $fixed := include "credential-provider-aws.fixedLabels" . }}
+{{- $reserved := fromYaml $fixed }}
+{{- $fixed }}
+{{- range $key, $value := .Values.commonLabels }}
+{{- if hasKey $reserved $key }}
+{{- fail (printf "commonLabels.%s is set by the chart and cannot be overridden" $key) }}
+{{- end }}
+{{ $key | quote }}: {{ if kindIs "string" $value }}{{ $value | quote }}{{ else }}{{ $value | toJson | quote }}{{ end }}
 {{- end }}
 {{- end }}
 
@@ -27,6 +37,8 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version }}
 {{/* Render-time guards; included once, from serviceaccount.yaml. */}}
 {{- define "credential-provider-aws.validate" -}}
 {{- $v := .Values }}
+{{- /* Same pattern as the binary's roleArnRE. */}}
+{{- $roleArn := "^arn:aws[a-z-]*:iam::[0-9]{12}:role/.+$" }}
 {{- if ne .Release.Namespace (toString $v.gateway.secretNamespace) }}
 {{- fail (printf "gateway.secretNamespace (%v) must equal the release namespace (%s)" $v.gateway.secretNamespace .Release.Namespace) }}
 {{- end }}
@@ -62,8 +74,13 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version }}
 {{- fail (printf "allowedRoles[%d] has leading or trailing whitespace: %q" $i $role) }}
 {{- end }}
 {{- /* Same check as the binary's LoadSettings. */}}
-{{- if not (regexMatch "^arn:aws[a-z-]*:iam::[0-9]{12}:role/.+$" (replace "{cluster}" "x" $role)) }}
+{{- if not (regexMatch $roleArn (replace "{cluster}" "x" $role)) }}
 {{- fail (printf "allowedRoles[%d] is not a role ARN: %q" $i $role) }}
+{{- end }}
+{{- end }}
+{{- with $v.irsa.roleArn }}
+{{- if not (and (kindIs "string" .) (eq (trim .) .) (regexMatch $roleArn .)) }}
+{{- fail (printf "irsa.roleArn (%q) is not a role ARN" (toString .)) }}
 {{- end }}
 {{- end }}
 {{- if and $v.defaultIdentity (not (has $v.defaultIdentity (list "podIdentity" "irsa"))) }}

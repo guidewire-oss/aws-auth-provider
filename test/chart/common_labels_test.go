@@ -49,6 +49,18 @@ var _ = Describe("commonLabels", func() {
 		Expect(with).To(Equal(without))
 	})
 
+	It("renders numbers and booleans as label strings", func() {
+		objs := renderOK(name, allObjects+"commonLabels:\n  team: 1\n  build: 12345678\n  canary: true\n")
+		for _, obj := range objs {
+			labels, _, err := unstructured.NestedStringMap(obj.Object, "metadata", "labels")
+			Expect(err).NotTo(HaveOccurred(), obj.GetKind())
+			Expect(labels).To(HaveKeyWithValue("team", "1"), obj.GetKind())
+			Expect(labels).To(HaveKeyWithValue("build", "12345678"), obj.GetKind())
+			Expect(labels).To(HaveKeyWithValue("canary", "true"), obj.GetKind())
+		}
+		Expect(podLabelsOf(objs)).To(HaveKeyWithValue("build", "12345678"))
+	})
+
 	It("renders the same with an empty value as without it", func() {
 		Expect(renderOK(name, allObjects+"commonLabels: {}\n")).To(Equal(renderOK(name, allObjects)))
 	})

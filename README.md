@@ -211,7 +211,7 @@ irsa:
 helm install credential-provider-aws charts/credential-provider-aws -n vela-system -f values.yaml
 ```
 
-The chart refuses to render, with a message naming the value, when `gateway.secretNamespace` is not the release namespace, `gateway.serviceAccount` is empty, `gateway.secretNamespace`, `gateway.serviceAccount` or a non-empty `gateway.namespace` is not a DNS-1123 label (lower-case letters, digits and `-`, at most 63 characters), a duration (`leaderElection.*`, `healthCheckInterval`) is not a string such as `15s`, `500ms` or `1m30s`, `allowedRoles` is empty or has an entry the provider would refuse at start-up (the same rules as in [Settings file](#settings-file)), `defaultIdentity` is not `podIdentity`, `irsa` or empty, or `replicas` is not a whole number of at least 1.
+The chart refuses to render, with a message naming the value, when `gateway.secretNamespace` is not the release namespace, `gateway.serviceAccount` is empty, `gateway.secretNamespace`, `gateway.serviceAccount` or a non-empty `gateway.namespace` is not a DNS-1123 label (lower-case letters, digits and `-`, at most 63 characters), a duration (`leaderElection.*`, `healthCheckInterval`) is not a string such as `15s`, `500ms` or `1m30s`, `allowedRoles` is empty or has an entry the provider would refuse at start-up (the same rules as in [Settings file](#settings-file)), `defaultIdentity` is not `podIdentity`, `irsa` or empty, a non-empty `irsa.roleArn` is not a role ARN, `commonLabels` sets a label the chart sets itself, or `replicas` is not a whole number of at least 1.
 
 ### Checking the install
 
@@ -233,7 +233,7 @@ Every pod is ready once its process serves. The leader is the pod that holds the
 | `gateway.secretNamespace` | `vela-system` | Where cluster-gateway reads cluster Secrets. Must equal the release namespace. |
 | `gateway.namespace` | `""` | The namespace cluster-gateway's pod and ServiceAccount run in. Empty means `gateway.secretNamespace`. Used for `--allowed-caller` and the network policy. |
 | `gateway.serviceAccount` | `kubevela-cluster-gateway` | The name (not the `system:serviceaccount:...` username) of the ServiceAccount cluster-gateway runs under; the only caller the provider accepts. |
-| `commonLabels` | `{}` | Extra labels added to every object the chart renders and to the pod template. They are never added to selectors. The Secret and Lease the provider creates at runtime do not get them. |
+| `commonLabels` | `{}` | Extra labels added to every object the chart renders and to the pod template. They are never added to selectors. Values are rendered as strings. Keys the chart sets itself (`app.kubernetes.io/name`, `app.kubernetes.io/instance`, `app.kubernetes.io/version`, `app.kubernetes.io/managed-by`, `helm.sh/chart`) are refused. The Secret and Lease the provider creates at runtime do not get them. |
 | `replicas` | `2` | Number of pods. See [Replicas](#replicas). |
 | `leaderElection.leaseDuration` | `15s` | How long a Lease is valid before another pod may take it. |
 | `leaderElection.renewDeadline` | `10s` | How long the leader keeps trying to renew before it gives the Lease up. |
