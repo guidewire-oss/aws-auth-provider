@@ -1,0 +1,18 @@
+credential-provider-aws is installed in namespace {{ .Release.Namespace }}.
+
+Still to do in AWS:
+  Bind an IAM identity to the ServiceAccount {{ .Release.Namespace }}/credential-provider-aws,
+  with an EKS Pod Identity association or IRSA, and let it assume the roles in the allowlist.
+  Bind it before installing if you can: the identity is injected only when a pod is created,
+  so after binding it later, restart the pods:
+    kubectl -n {{ .Release.Namespace }} rollout restart deployment/credential-provider-aws
+  The allowlist installed is:
+{{- range .Values.allowedRoles }}
+    - {{ . }}
+{{- end }}
+
+See the pods. {{ if include "credential-provider-aws.viaService" . }}The leader is the one that is ready{{ else }}All are ready; the leader holds the Lease credential-provider-aws{{ end }}:
+  kubectl get pods -n {{ .Release.Namespace }} -l app.kubernetes.io/name=credential-provider-aws,app.kubernetes.io/instance={{ .Release.Name }}
+
+See the registration Secret the leader writes for cluster-gateway:
+  kubectl get secret -n {{ .Release.Namespace }} cluster-credential-provider-aws

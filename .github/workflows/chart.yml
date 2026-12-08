@@ -1,0 +1,50 @@
+name: Publish Chart
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  publish-chart:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: ./.github/actions/env-setup
+
+      - name: Check the tag matches the chart's appVersion
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          app_version=$(sed -n 's/^appVersion: *"\{0,1\}\([^"]*\)"\{0,1\} *$/\1/p' charts/credential-provider-aws/Chart.yaml)
+          if [ "$TAG" != "$app_version" ]; then
+            echo "tag $TAG does not match the chart's appVersion $app_version" >&2
+            exit 1
+          fi
+
+      - name: Package the chart
+        env:
+          TAG: ${{ github.ref_name }}
+        run: helm package charts/credential-provider-aws --version "${TAG#v}" --destination dist
+
+      - name: Push the chart to GHCR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          owner=${GITHUB_REPOSITORY_OWNER,,}
+          echo "$GH_TOKEN" | helm registry login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          helm push dist/*.tgz "oci://ghcr.io/$owner/charts"
+
+      - name: Upload the chart package
+        uses: actions/upload-artifact@134dcf33c0b9454c4b17a936843d7e21dccdc335 # v4.3.6
+        with:
+          name: chart
+          path: dist/*.tgz

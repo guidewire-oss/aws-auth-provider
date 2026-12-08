@@ -1,0 +1,12 @@
+{
+  "LABEL": {
+    "name": "title-needs-formatting",
+    "color": "EEEEEE"
+  },
+  "CHECKS": {
+    "regexp": "^(feat|fix|docs|test|chore|refactor|perf|ci|build|style|revert)(\\([^()]+\\))?!?: "
+  },
+  "MESSAGES": {
+    "notice": "The PR title must start with type: or type(scope): with an optional ! before the colon, where type is one of feat, fix, docs, test, chore, refactor, perf, ci, build, style, revert."
+  }
+}

@@ -1,0 +1,41 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: ./.github/actions/env-setup
+
+      - name: Check the tag matches the chart's appVersion
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          app_version=$(sed -n 's/^appVersion: *"\{0,1\}\([^"]*\)"\{0,1\} *$/\1/p' charts/credential-provider-aws/Chart.yaml)
+          if [ "$TAG" != "$app_version" ]; then
+            echo "tag $TAG does not match the chart's appVersion $app_version" >&2
+            exit 1
+          fi
+
+      - name: Package the chart
+        env:
+          TAG: ${{ github.ref_name }}
+        run: helm package charts/credential-provider-aws --version "${TAG#v}" --destination dist
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" dist/*.tgz --title "$TAG" --generate-notes --verify-tag

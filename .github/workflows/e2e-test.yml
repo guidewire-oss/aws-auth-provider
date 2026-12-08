@@ -1,0 +1,43 @@
+name: E2E-Test
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+env:
+  E2E_IMAGE: credential-provider-aws:e2e
+
+jobs:
+  e2e:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/env-setup
+      - uses: ./.github/actions/setup-kind-cluster
+      - name: Build the image and load it into kind
+        run: |
+          make e2e-image
+          kind load docker-image "$E2E_IMAGE"
+      - name: Run the suite
+        run: make e2e
+      - name: Dump pods, logs and events
+        if: failure()
+        run: |
+          kubectl get pods -A -o wide
+          for ns in $(kubectl get ns -o name | cut -d/ -f2); do
+            for pod in $(kubectl -n "$ns" get pods -o name); do
+              echo "::group::logs $ns/$pod"
+              kubectl -n "$ns" logs "$pod" --all-containers --tail=200 || true
+              echo "::endgroup::"
+            done
+          done
+          kubectl get events -A --sort-by=.lastTimestamp

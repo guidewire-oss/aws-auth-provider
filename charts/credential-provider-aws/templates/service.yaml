@@ -1,0 +1,19 @@
+{{- /* cluster-gateway dials the Service only with tls.secretName; otherwise it dials the leader pod IP from the registration Secret. */}}
+{{- if include "credential-provider-aws.viaService" . }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "credential-provider-aws.name" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "credential-provider-aws.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "credential-provider-aws.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: grpc
+      port: 8443
+      targetPort: grpc
+      protocol: TCP
+{{- end }}

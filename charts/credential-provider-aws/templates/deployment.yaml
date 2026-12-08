@@ -1,0 +1,175 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "credential-provider-aws.name" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "credential-provider-aws.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicas | int }}
+  strategy:
+    {{- if include "credential-provider-aws.viaService" . }}
+    {{- /* Behind the Service a standby is never ready, so a rolling update would never finish. */}}
+    type: Recreate
+    {{- else }}
+    {{- /* Every pod is ready, so a new pod joins as standby before an old one stops. */}}
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+    {{- end }}
+  selector:
+    matchLabels:
+      {{- include "credential-provider-aws.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "credential-provider-aws.labels" . | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        {{- /* The identity webhooks act only when a pod is created. */}}
+        checksum/serviceaccount: {{ include (print $.Template.BasePath "/serviceaccount.yaml") . | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "credential-provider-aws.name" . }}
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds | int }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: provider
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - --config-file=/etc/credential-provider-aws/config.yaml
+            - --name=aws
+            - --namespace={{ .Release.Namespace }}
+            - --allowed-caller=system:serviceaccount:{{ .Values.gateway.namespace | default .Values.gateway.secretNamespace }}:{{ .Values.gateway.serviceAccount }}
+            - --deployment-name={{ include "credential-provider-aws.name" . }}
+            - --leader-elect-lease-duration={{ .Values.leaderElection.leaseDuration }}
+            - --leader-elect-renew-deadline={{ .Values.leaderElection.renewDeadline }}
+            - --leader-elect-retry-period={{ .Values.leaderElection.retryPeriod }}
+            - --health-check-interval={{ .Values.healthCheckInterval }}
+            {{- if not (include "credential-provider-aws.viaService" .) }}
+            - --advertise-pod-ip
+            {{- end }}
+            {{- if .Values.tls.secretName }}
+            - --tls-cert-file=/etc/credential-provider-aws-tls/tls.crt
+            - --tls-key-file=/etc/credential-provider-aws-tls/tls.key
+            - --tls-ca-file=/etc/credential-provider-aws-tls/ca.crt
+            {{- end }}
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            {{- if not (include "credential-provider-aws.viaService" .) }}
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            {{- end }}
+            {{- /* The EKS pod identity webhook does not inject IRSA into a pod whose ServiceAccount
+                   also has a Pod Identity association, so the chart wires IRSA itself. */}}
+            {{- with .Values.irsa.roleArn }}
+            - name: AWS_ROLE_ARN
+              value: {{ . | quote }}
+            - name: AWS_WEB_IDENTITY_TOKEN_FILE
+              value: /var/run/secrets/credential-provider-aws/irsa/token
+            {{- end }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          ports:
+            - name: grpc
+              containerPort: 8443
+              protocol: TCP
+            - name: health
+              containerPort: 8081
+              protocol: TCP
+          {{- /* The health port listens within a second of the start; the delay keeps a normal start free of probe failures. */}}
+          startupProbe:
+            tcpSocket:
+              port: 8081
+            initialDelaySeconds: 2
+            periodSeconds: 2
+            failureThreshold: 15
+          {{- if include "credential-provider-aws.viaService" . }}
+          {{- /* The Service must reach only the leader: gRPC health is SERVING only on the leader with a working identity. */}}
+          readinessProbe:
+            grpc:
+              port: 8081
+          {{- else }}
+          {{- /* Ready means the process serves. Traffic still reaches only the leader: it advertises its own pod IP in
+                 the registration Secret, and a standby answers UNAVAILABLE and has a certificate cluster-gateway does not trust. */}}
+          readinessProbe:
+            tcpSocket:
+              port: 8081
+            periodSeconds: 5
+          {{- end }}
+          {{- /* gRPC health is NOT_SERVING on a standby on purpose, so liveness is TCP. */}}
+          livenessProbe:
+            tcpSocket:
+              port: 8081
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/credential-provider-aws
+              readOnly: true
+            {{- if .Values.tls.secretName }}
+            - name: tls
+              mountPath: /etc/credential-provider-aws-tls
+              readOnly: true
+            {{- end }}
+            {{- if .Values.irsa.roleArn }}
+            - name: irsa-token
+              mountPath: /var/run/secrets/credential-provider-aws/irsa
+              readOnly: true
+            {{- end }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "credential-provider-aws.name" . }}
+        {{- if .Values.tls.secretName }}
+        - name: tls
+          secret:
+            secretName: {{ .Values.tls.secretName }}
+        {{- end }}
+        {{- if .Values.irsa.roleArn }}
+        - name: irsa-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: sts.amazonaws.com
+                  expirationSeconds: 86400
+                  path: token
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

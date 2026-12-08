@@ -1,0 +1,49 @@
+version: "2"
+run:
+  build-tags:
+    - e2e
+linters:
+  enable:
+    - asasalint
+    - asciicheck
+    - bidichk
+    - bodyclose
+    - durationcheck
+    - errorlint
+    - gocheckcompilerdirectives
+    - gocyclo
+    - makezero
+    - misspell
+    - nakedret
+    - nilerr
+    - nilnesserr
+    - reassign
+    - unconvert
+    - unparam
+  settings:
+    gocyclo:
+      min-complexity: 35
+    nakedret:
+      max-func-lines: 30
+    unparam:
+      check-exported: false
+  exclusions:
+    generated: lax
+    rules:
+      - linters:
+          - errcheck
+        text: fmt\.
+      - linters:
+          - gocyclo
+          - unparam
+        path: _test\.go
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    gofmt:
+      simplify: true
+    goimports:
+      local-prefixes:
+        - github.com/kubevela/aws-auth-provider
