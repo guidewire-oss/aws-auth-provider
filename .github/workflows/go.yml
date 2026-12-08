@@ -37,7 +37,7 @@ jobs:
       - name: gofmt
         run: test -z "$(gofmt -l .)"
       - name: go vet
-        run: CGO_ENABLED=0 go vet ./...
+        run: CGO_ENABLED=0 go vet -tags e2e ./...
       - name: License header
         run: make license-check
       - name: go mod tidy

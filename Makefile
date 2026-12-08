@@ -8,7 +8,7 @@ test:
 
 lint: license-check
 	golangci-lint run
-	go vet ./...
+	go vet -tags e2e ./...
 	@out=$$(gofmt -l .); if [ -n "$$out" ]; then echo "$$out"; exit 1; fi
 
 license-check:
