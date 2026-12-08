@@ -428,6 +428,32 @@ The image is built from `golang:1.27` and runs on `gcr.io/distroless/static:nonr
 
 The specs include the SDK's conformance suite run against the provider. No spec calls AWS or any network beyond loopback.
 
+### End-to-end tests
+
+The suite in `test/e2e` installs the chart on the cluster of the current kubeconfig and talks to the provider over gRPC. It needs the build tag `e2e`, so `make test` does not run it.
+
+It creates the namespace `credential-provider-aws-e2e` and a fake Pod Identity endpoint there: nginx serving fixed, fake AWS keys. It then checks that:
+
+- the pod becomes ready and writes the registration Secret with its six keys;
+- the pod holds and renews its Lease;
+- a call over TLS, checked against `ca.crt` from the Secret, with a token for the gateway's ServiceAccount, gets through to the AWS call;
+- a call without a token, with a token of another ServiceAccount or with a token for another audience is refused;
+- a config that breaks the schema, or names a role outside `allowedRoles`, is refused;
+- a valid request fails at `sts:AssumeRole`, because AWS rejects the fake keys.
+
+It cannot test the real AWS path. No spec gets a token from AWS or describes a real EKS cluster. That stays a manual test.
+
+To run it locally with kind:
+
+```
+kind create cluster
+make e2e-image
+kind load docker-image credential-provider-aws:e2e
+make e2e
+```
+
+`make e2e` needs `helm` on the PATH, and the cluster must be able to pull `nginx` from Docker Hub. When the cluster cannot reach AWS, the two specs that call STS wait up to two minutes each and still pass. Set `E2E_IMAGE` to test another image. The suite deletes its namespace at the end.
+
 ## License
 
 Licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE). Every Go source file carries the license header.
