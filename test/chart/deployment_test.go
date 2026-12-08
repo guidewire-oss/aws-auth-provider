@@ -170,6 +170,44 @@ var _ = Describe("Deployment", func() {
 		))
 	})
 
+	Describe("IRSA wiring", func() {
+		const irsaValues = "irsa:\n  roleArn: " + hubRole + "\n"
+		const tokenDir = "/var/run/secrets/credential-provider-aws/irsa"
+
+		// The EKS pod identity webhook skips IRSA for a ServiceAccount that also has a Pod
+		// Identity association, so the pod would only get one identity. The chart wires it.
+		It("sets the IRSA env, projected token and mount when irsa.roleArn is set", func() {
+			d := deployment(minimal + irsaValues)
+			c := d.Spec.Template.Spec.Containers[0]
+			Expect(c.Env).To(Equal([]corev1.EnvVar{
+				podName(),
+				{Name: "AWS_ROLE_ARN", Value: hubRole},
+				{Name: "AWS_WEB_IDENTITY_TOKEN_FILE", Value: tokenDir + "/token"},
+			}))
+			Expect(c.VolumeMounts).To(ContainElement(corev1.VolumeMount{Name: "irsa-token", MountPath: tokenDir, ReadOnly: true}))
+			Expect(d.Spec.Template.Spec.Volumes).To(ContainElement(corev1.Volume{
+				Name: "irsa-token",
+				VolumeSource: corev1.VolumeSource{Projected: &corev1.ProjectedVolumeSource{
+					Sources: []corev1.VolumeProjection{{ServiceAccountToken: &corev1.ServiceAccountTokenProjection{
+						Audience:          "sts.amazonaws.com",
+						ExpirationSeconds: ptrTo(int64(86400)),
+						Path:              "token",
+					}}},
+				}},
+			}))
+		})
+
+		It("adds nothing for IRSA when irsa.roleArn is empty", func() {
+			d := deployment(minimal)
+			for _, v := range d.Spec.Template.Spec.Volumes {
+				Expect(v.Name).NotTo(Equal("irsa-token"))
+			}
+			for _, e := range d.Spec.Template.Spec.Containers[0].Env {
+				Expect(e.Name).NotTo(BeElementOf("AWS_ROLE_ARN", "AWS_WEB_IDENTITY_TOKEN_FILE"))
+			}
+		})
+	})
+
 	Describe("checksums", func() {
 		annotation := func(key, values string) string {
 			GinkgoHelper()

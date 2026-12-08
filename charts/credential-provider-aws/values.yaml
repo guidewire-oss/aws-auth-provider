@@ -37,7 +37,10 @@ allowedRoles: []
 defaultIdentity: ""
 
 irsa:
-  # IAM role for IRSA; sets eks.amazonaws.com/role-arn on the ServiceAccount.
+  # IAM role for IRSA. Sets eks.amazonaws.com/role-arn on the ServiceAccount, and AWS_ROLE_ARN,
+  # AWS_WEB_IDENTITY_TOKEN_FILE and a projected sts.amazonaws.com token on the pod. The chart sets
+  # those itself because the EKS webhook skips IRSA when the ServiceAccount has a Pod Identity association.
+  # With IRSA only (no Pod Identity association), also set AWS_REGION in extraEnv.
   roleArn: ""
 
 serviceAccount:

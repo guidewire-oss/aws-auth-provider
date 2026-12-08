@@ -78,7 +78,7 @@ The provider gets its own AWS credentials from the pod environment. It does not 
 | Identity | Enabled when these are set | Set by |
 |---|---|---|
 | `podIdentity` | `AWS_CONTAINER_CREDENTIALS_FULL_URI`; the token in `AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE` is sent with each request and re-read every time | The EKS Pod Identity agent, when a Pod Identity association exists for the ServiceAccount. |
-| `irsa` | `AWS_WEB_IDENTITY_TOKEN_FILE`, `AWS_ROLE_ARN` and `AWS_REGION` | The EKS pod identity webhook, when the ServiceAccount has the `eks.amazonaws.com/role-arn` annotation. |
+| `irsa` | `AWS_WEB_IDENTITY_TOKEN_FILE`, `AWS_ROLE_ARN` and `AWS_REGION` | The chart, when `irsa.roleArn` is set: it mounts a projected `sts.amazonaws.com` token and sets both variables. The EKS pod identity webhook would do it from the `eks.amazonaws.com/role-arn` annotation, but it skips a ServiceAccount that also has a Pod Identity association, so the pod would lose IRSA. |
 
 If neither is present, the provider does not start. It also does not start when the IRSA variables are set without `AWS_REGION`. If both are present, a config can pick either with `identity`. The names of the identities the pod has are published in the registration Secret under the key `identities` (for example `podIdentity,irsa`).
 

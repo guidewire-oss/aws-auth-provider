@@ -55,6 +55,14 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.name
+            {{- /* The EKS pod identity webhook does not inject IRSA into a pod whose ServiceAccount
+                   also has a Pod Identity association, so the chart wires IRSA itself. */}}
+            {{- with .Values.irsa.roleArn }}
+            - name: AWS_ROLE_ARN
+              value: {{ . | quote }}
+            - name: AWS_WEB_IDENTITY_TOKEN_FILE
+              value: /var/run/secrets/credential-provider-aws/irsa/token
+            {{- end }}
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
@@ -96,6 +104,11 @@ spec:
               mountPath: /etc/credential-provider-aws-tls
               readOnly: true
             {{- end }}
+            {{- if .Values.irsa.roleArn }}
+            - name: irsa-token
+              mountPath: /var/run/secrets/credential-provider-aws/irsa
+              readOnly: true
+            {{- end }}
       volumes:
         - name: config
           configMap:
@@ -104,6 +117,15 @@ spec:
         - name: tls
           secret:
             secretName: {{ .Values.tls.secretName }}
+        {{- end }}
+        {{- if .Values.irsa.roleArn }}
+        - name: irsa-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: sts.amazonaws.com
+                  expirationSeconds: 86400
+                  path: token
         {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
