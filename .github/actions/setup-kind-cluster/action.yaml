@@ -1,0 +1,21 @@
+name: 'Set up kind cluster'
+description: 'Creates a kind cluster with a configurable Kubernetes version. Needs Go on the PATH.'
+
+inputs:
+  k8s-version:
+    description: 'Kubernetes version for the kind node image'
+    required: false
+    default: 'v1.37.0'
+  kind-version:
+    description: 'kind version to install'
+    required: false
+    default: 'v0.33.0'
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Create kind cluster
+      shell: bash
+      run: |
+        go install sigs.k8s.io/kind@${{ inputs.kind-version }}
+        kind create cluster --image=kindest/node:${{ inputs.k8s-version }}
