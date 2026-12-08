@@ -18,6 +18,12 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version }}
 {{- end }}
 {{- end }}
 
+{{/* "true" when cluster-gateway dials the Service: a certificate from tls.secretName is issued for
+     the Service name, not for a pod IP. Otherwise the leader advertises its own pod IP. */}}
+{{- define "credential-provider-aws.viaService" -}}
+{{- if .Values.tls.secretName }}true{{ end }}
+{{- end }}
+
 {{/* Render-time guards; included once, from serviceaccount.yaml. */}}
 {{- define "credential-provider-aws.validate" -}}
 {{- $v := .Values }}

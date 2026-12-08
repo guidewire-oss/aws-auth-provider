@@ -23,7 +23,8 @@ import (
 )
 
 var _ = Describe("commonLabels", func() {
-	const allObjects = minimal + "replicas: 2\npodDisruptionBudget:\n  enabled: true\n"
+	// tls.secretName adds the Service.
+	const allObjects = minimal + "podDisruptionBudget:\n  enabled: true\ntls:\n  secretName: provider-tls\n"
 	const withLabels = allObjects + "commonLabels:\n  team: platform\n  cost-center: \"42\"\n"
 	want := map[string]string{"team": "platform", "cost-center": "42"}
 

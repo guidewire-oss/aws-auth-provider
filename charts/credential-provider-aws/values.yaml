@@ -20,8 +20,10 @@ gateway:
 # Extra labels on every object and on the pods; never added to selectors.
 commonLabels: {}
 
-# Number of pods; only the leader is ready, so more than 1 leaves the Deployment looking degraded.
-replicas: 1
+# Number of pods. Every pod is ready and only the leader serves: it advertises its own pod IP in the
+# registration Secret. With tls.secretName cluster-gateway dials the Service instead, only the leader is
+# ready, and more than 1 leaves the Deployment looking degraded.
+replicas: 2
 
 leaderElection:
   # How long a Lease is valid before another pod may take it.
@@ -49,7 +51,8 @@ serviceAccount:
 
 tls:
   # Secret with tls.crt, tls.key and a non-empty ca.crt; the certificate must be valid for
-  # credential-provider-aws.<namespace>.svc. Empty uses a self-signed certificate held in memory.
+  # credential-provider-aws.<namespace>.svc, and cluster-gateway then dials that Service. Empty uses a
+  # self-signed certificate held in memory, issued for the pod IP the leader advertises.
   secretName: ""
 
 networkPolicy:

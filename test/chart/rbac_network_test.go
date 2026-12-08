@@ -128,8 +128,12 @@ var _ = Describe("RBAC", func() {
 })
 
 var _ = Describe("Service", func() {
-	It("exposes only the gRPC port as a ClusterIP Service", func() {
-		svc := as[corev1.Service](renderOK(name, minimal).one("Service", name))
+	It("is not rendered by default: cluster-gateway dials the leader pod IP", func() {
+		Expect(ofKind(renderOK(name, minimal), "Service")).To(BeEmpty())
+	})
+
+	It("exposes only the gRPC port as a ClusterIP Service with tls.secretName", func() {
+		svc := as[corev1.Service](renderOK(name, minimal+"tls:\n  secretName: provider-tls\n").one("Service", name))
 		Expect(svc.Spec.Type).To(Equal(corev1.ServiceTypeClusterIP))
 		Expect(svc.Spec.Ports).To(HaveLen(1))
 		Expect(svc.Spec.Ports[0].Port).To(BeEquivalentTo(8443))
@@ -195,7 +199,7 @@ var _ = Describe("PodDisruptionBudget", func() {
 			Expect(pdb.Spec.Selector).To(Equal(&metav1.LabelSelector{MatchLabels: selectorLabels(name)}))
 		},
 		Entry("none by default", "", false),
-		Entry("none when enabled with the default replicas", "podDisruptionBudget:\n  enabled: true\n", false),
+		Entry("one when enabled with the default replicas", "podDisruptionBudget:\n  enabled: true\n", true),
 		Entry("none when enabled with replicas 1", "podDisruptionBudget:\n  enabled: true\nreplicas: 1\n", false),
 		Entry("none with replicas 2 when not enabled", "replicas: 2\n", false),
 		Entry("one when enabled with replicas 2", "podDisruptionBudget:\n  enabled: true\nreplicas: 2\n", true),

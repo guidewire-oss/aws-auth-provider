@@ -220,7 +220,7 @@ kubectl -n vela-system get pods -l app.kubernetes.io/name=credential-provider-aw
 kubectl -n vela-system get secret cluster-credential-provider-aws
 ```
 
-The leader is the pod that is ready. Other pods are standbys and stay not ready on purpose. Once the leader has started, it writes the registration Secret `cluster-credential-provider-aws`, which tells cluster-gateway where the provider is and which config schema it accepts.
+Every pod is ready once its process serves. The leader is the pod that holds the Lease `credential-provider-aws` (`kubectl -n vela-system get lease credential-provider-aws`). Once it has started, it writes the registration Secret `cluster-credential-provider-aws`, which tells cluster-gateway where the provider is and which config schema it accepts. The endpoint in it is the leader's own pod IP, so only the leader receives calls; see [Replicas](#replicas).
 
 ### Values
 
@@ -234,7 +234,7 @@ The leader is the pod that is ready. Other pods are standbys and stay not ready 
 | `gateway.namespace` | `""` | The namespace cluster-gateway's pod and ServiceAccount run in. Empty means `gateway.secretNamespace`. Used for `--allowed-caller` and the network policy. |
 | `gateway.serviceAccount` | `kubevela-cluster-gateway` | The name (not the `system:serviceaccount:...` username) of the ServiceAccount cluster-gateway runs under; the only caller the provider accepts. |
 | `commonLabels` | `{}` | Extra labels added to every object the chart renders and to the pod template. They are never added to selectors. The Secret and Lease the provider creates at runtime do not get them. |
-| `replicas` | `1` | Number of pods. See [Replicas](#replicas). |
+| `replicas` | `2` | Number of pods. See [Replicas](#replicas). |
 | `leaderElection.leaseDuration` | `15s` | How long a Lease is valid before another pod may take it. |
 | `leaderElection.renewDeadline` | `10s` | How long the leader keeps trying to renew before it gives the Lease up. |
 | `leaderElection.retryPeriod` | `2s` | How often a pod tries to take or renew the Lease. |
@@ -242,7 +242,7 @@ The leader is the pod that is ready. Other pods are standbys and stay not ready 
 | `defaultIdentity` | `""` | `podIdentity`, `irsa` or empty. See [Default identity](#default-identity). |
 | `irsa.roleArn` | `""` | Hub role for IRSA. Sets the `eks.amazonaws.com/role-arn` annotation on the ServiceAccount. |
 | `serviceAccount.annotations` | `{}` | Extra annotations on the provider's ServiceAccount. |
-| `tls.secretName` | `""` | A Secret with the keys `tls.crt`, `tls.key` and `ca.crt`, mounted at `/etc/credential-provider-aws-tls`. The certificate must be valid for the DNS name `credential-provider-aws.<namespace>.svc`, and `ca.crt` must be present and not empty: some issuers leave it empty, and the provider then fails at start. Empty uses a self-signed certificate held in memory. |
+| `tls.secretName` | `""` | A Secret with the keys `tls.crt`, `tls.key` and `ca.crt`, mounted at `/etc/credential-provider-aws-tls`. The certificate must be valid for the DNS name `credential-provider-aws.<namespace>.svc`, and `ca.crt` must be present and not empty: some issuers leave it empty, and the provider then fails at start. cluster-gateway then dials that Service; see [Replicas](#replicas). Empty uses a self-signed certificate held in memory, issued for the pod IP the leader advertises. |
 | `networkPolicy.enabled` | `true` | Render a NetworkPolicy for the pods. See [Network policy](#network-policy). |
 | `networkPolicy.gatewayPodLabels` | `{}` | Labels of the cluster-gateway pods allowed to call the gRPC port. Empty allows any pod in the gateway namespace. |
 | `podDisruptionBudget.enabled` | `false` | Render a PodDisruptionBudget with `minAvailable: 1` when `replicas` is above 1. See [Disruption budget](#disruption-budget). |
@@ -263,12 +263,15 @@ Edit `allowedRoles` and run `helm upgrade` with the same values file. The settin
 
 ### Replicas
 
-The chart runs one pod by default, and leader election still runs. When the pod crashes, is deleted or its node is drained, Kubernetes starts a new one within seconds.
+The chart runs two pods by default. They elect a leader with the Lease `credential-provider-aws`; the other pod is a standby. Both pods are ready: readiness is a TCP check of the health port, so the Deployment is `Available`, and `helm --wait` and `kubectl rollout status` finish.
 
-A node failure takes longer. The pod is replaced only after the node is marked unreachable and the default 300-second toleration for `node.kubernetes.io/not-ready` and `node.kubernetes.io/unreachable` has run out: about 5 to 6 minutes in all. In that time cluster-gateway serves the credentials it has cached, and spokes with nothing cached fail. There are two ways to shorten it:
+Only the leader receives calls. With the default self-signed certificate it writes its own pod IP (`--advertise-pod-ip`, from `POD_IP`) to the registration Secret, and the certificate is issued for that IP. cluster-gateway dials the endpoint in the registration, so it never picks a standby. A standby that is reached all the same answers `UNAVAILABLE`, and its certificate comes from a CA that is not in the registration. When the leader changes, the new leader writes its IP and CA, and cluster-gateway opens a new connection to it. The gRPC health service still reports `SERVING` only on the leader with a working identity; nothing routes on it.
 
-- `replicas: 2`. A standby takes the Lease about one lease duration (15 seconds by default) after the leader stops renewing it. See the caveats below.
-- Shorter tolerations, so the pod is evicted sooner from a node that stops responding:
+When the leader stops renewing the Lease (crash, deletion, drain, node failure), the standby takes it after one lease duration (15 seconds by default), or after about one retry period (2 seconds) when the leader stops cleanly and hands the Lease back.
+
+With `tls.secretName`, the certificate is for the Service name, so cluster-gateway dials the Service `credential-provider-aws`, and the Service must send traffic only to the leader. Readiness then uses gRPC health, a standby is not ready on purpose, and more than one replica leaves the Deployment not `Available`: `helm --wait` and `kubectl rollout status` time out, and Argo CD, Flux and similar tools show the release as degraded although it works as intended. Set `replicas: 1` in that mode if that matters to you.
+
+With `replicas: 1`, a node failure takes longer. The pod is replaced only after the node is marked unreachable and the default 300-second toleration for `node.kubernetes.io/not-ready` and `node.kubernetes.io/unreachable` has run out: about 5 to 6 minutes in all. In that time cluster-gateway serves the credentials it has cached, and spokes with nothing cached fail. To shorten it, keep two replicas, or set shorter tolerations, so the pod is evicted sooner from a node that stops responding:
 
   ```yaml
   tolerations:
@@ -282,17 +285,17 @@ A node failure takes longer. The pod is replaced only after the node is marked u
       tolerationSeconds: 30
   ```
 
-`replicas: 2` works, but a standby is never ready, so Kubernetes never counts the Deployment as `Available`. In practice that means: `helm install --wait`, `helm upgrade --wait` and `kubectl rollout status` time out, so do not use them; Argo CD, Flux and similar tools show the release as degraded although it works as intended.
-
 ### Upgrades
 
-The Deployment uses the `Recreate` strategy: the old pods stop before the new ones start. A rolling update would never finish, because a new pod cannot become ready while the old leader holds the Lease. During the few seconds the provider is down, cluster-gateway serves the credentials it has cached; a spoke with nothing cached fails until the new leader is ready.
+The Deployment uses a rolling update with `maxSurge: 1` and `maxUnavailable: 0`: a new pod starts, becomes ready as a standby, and only then an old pod stops. When the old pod was the leader, it hands the Lease back and a remaining pod takes it within about one retry period. During that change cluster-gateway serves the credentials it has cached; a spoke with nothing cached can fail for those seconds.
+
+With `tls.secretName` the Deployment uses `Recreate` instead: a standby is not ready in that mode, so a rolling update would never finish.
+
+Upgrading from a chart version that dialed the Service removes the Service. Until the new leader writes its pod IP, cluster-gateway serves cached credentials.
 
 ### Disruption budget
 
-The chart renders no PodDisruptionBudget by default. Only the leader is ever ready, so a budget of `minAvailable: 1` never lets the leader be evicted, and draining its node hangs until someone deletes the pod by hand. Set `podDisruptionBudget.enabled: true` if you want the budget and accept that.
-
-The reasoning in this and the two sections above comes from how Kubernetes counts ready pods. It has not been tried on a cluster.
+The chart renders no PodDisruptionBudget by default. Set `podDisruptionBudget.enabled: true` for a budget of `minAvailable: 1` when `replicas` is above 1. Both pods are ready, so a node drain can evict one pod at a time. With `tls.secretName` only the leader is ready, so the budget never lets the leader be evicted, and draining its node hangs until someone deletes the pod by hand.
 
 ### Default identity
 
@@ -356,6 +359,7 @@ Errors returned for AWS calls name the operation, the cluster and, when AWS sent
 | `--config-file` | none, required | Path of the settings file. |
 | `--name` | `aws` | Provider name, a DNS label. cluster-gateway refers to the provider by this name. |
 | `--allowed-caller` | none, required | The only username allowed to call, for example `system:serviceaccount:vela-system:kubevela-cluster-gateway`. |
+| `--advertise-pod-ip` | `false` | Advertise the IP in the `POD_IP` environment variable with the port of `--listen-address` (8443 by default), so cluster-gateway dials the leader pod itself. Not with `--advertise-address`. The chart sets it unless `tls.secretName` is set. |
 
 `--namespace` and `--deployment-name` must have a value at start-up. `--namespace` defaults to the pod's namespace, read from the ServiceAccount's mounted `namespace` file. `--deployment-name` defaults to the `DEPLOYMENT_NAME` environment variable, so set that variable (or the flag) in the Deployment. Positional arguments are refused.
 
@@ -367,7 +371,6 @@ The remaining flags come from the SDK: `--namespace`, `--listen-address`, `--hea
 - There is a Helm chart, but it has not been installed on a real cluster. Its specs only render it with `helm template`.
 - The image has not been built or published, so the chart's default `image.repository` does not exist yet.
 - The CI and release workflows in `.github/workflows` have not run yet.
-- The reasons for one replica, `Recreate` and no disruption budget by default come from how Kubernetes counts ready pods and have not been tried on a cluster.
 - AWS endpoint overrides from the environment (`AWS_ENDPOINT_URL`, `AWS_ENDPOINT_URL_*`, `AWS_CA_BUNDLE`) are not read. The provider's STS and EKS calls go to the regional endpoints of the config's `region`. The IRSA token exchange goes to the regional STS endpoint of `AWS_REGION` from the pod.
 - The settings file, including the allowlist, is read only at start-up. Restart the pod after changing it.
 - A cluster name used with a `{cluster}` allowlist entry may only contain letters, digits, `.`, `_` and `-`.
