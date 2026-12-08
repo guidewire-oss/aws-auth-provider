@@ -21,6 +21,8 @@ package e2e_test
 import (
 	"context"
 	"fmt"
+	"net"
+	"strconv"
 	"time"
 
 	"github.com/oam-dev/cluster-gateway/credential-providers/api/v1alpha1"
@@ -90,15 +92,23 @@ var _ = Describe("credential-provider-aws on a cluster", func() {
 		Expect(s.Data).To(HaveKey(registration.KeyCapabilities))
 		Expect(s.Data).To(HaveKey(registration.KeySchema))
 		Expect(string(s.Data["identities"])).To(Equal("podIdentity"))
-		Expect(string(s.Data[registration.KeyEndpoint])).To(Equal(fmt.Sprintf("%s:%d", serverName, grpcPort)))
-		_, err = kube.CoreV1().Services(namespace).Get(ctx, name, metav1.GetOptions{})
-		Expect(err).NotTo(HaveOccurred(), "the endpoint names a Service that does not exist")
+		// leaderPod fails when the endpoint is not the IP of one of the provider's pods.
+		_, podIP := leaderPod()
+		Expect(string(s.Data[registration.KeyEndpoint])).To(Equal(net.JoinHostPort(podIP, strconv.Itoa(grpcPort))))
+	})
+
+	It("runs two ready replicas by default", func() {
+		d, err := kube.AppsV1().Deployments(namespace).Get(ctx, name, metav1.GetOptions{})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(d.Spec.Replicas).To(HaveValue(BeEquivalentTo(2)))
+		Expect(d.Status.ReadyReplicas).To(BeEquivalentTo(2))
 	})
 
 	It("holds its Lease", func() {
 		lease, err := kube.CoordinationV1().Leases(namespace).Get(ctx, leader.LeaseName("aws"), metav1.GetOptions{})
 		Expect(err).NotTo(HaveOccurred())
-		Expect(lease.Spec.HolderIdentity).To(HaveValue(Equal(readyPod())))
+		pod, _ := leaderPod()
+		Expect(lease.Spec.HolderIdentity).To(HaveValue(Equal(pod)))
 		Expect(lease.Spec.RenewTime).NotTo(BeNil())
 		renewed := lease.Spec.RenewTime.Time
 		Eventually(func() time.Time {

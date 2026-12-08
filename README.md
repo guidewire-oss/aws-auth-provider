@@ -434,9 +434,9 @@ The suite in `test/e2e` installs the chart on the cluster of the current kubecon
 
 It creates the namespace `credential-provider-aws-e2e` and a fake Pod Identity endpoint there: nginx serving fixed, fake AWS keys. It then checks that:
 
-- the pod becomes ready and writes the registration Secret with its six keys;
-- the pod holds and renews its Lease;
-- a call over TLS, checked against `ca.crt` from the Secret, with a token for the gateway's ServiceAccount, gets through to the AWS call;
+- both default replicas become ready, and the registration Secret has its six keys and the leader's pod IP as its endpoint;
+- the leader holds and renews its Lease;
+- a call to the leader over TLS, checked against `ca.crt` from the Secret and the advertised pod IP, with a token for the gateway's ServiceAccount, gets through to the AWS call;
 - a call without a token, with a token of another ServiceAccount or with a token for another audience is refused;
 - a config that breaks the schema, or names a role outside `allowedRoles`, is refused;
 - a valid request fails at `sts:AssumeRole`, because AWS rejects the fake keys.

@@ -25,10 +25,12 @@ import (
 	"crypto/x509"
 	_ "embed"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -57,14 +59,13 @@ import (
 
 const (
 	// namespace must match gateway.secretNamespace and the endpoint URI in values.yaml.
-	namespace  = "credential-provider-aws-e2e"
-	release    = "credential-provider-aws"
-	name       = "credential-provider-aws"
-	chartDir   = "../../charts/credential-provider-aws"
-	gatewaySA  = "e2e-gateway"
-	otherSA    = "e2e-other"
-	grpcPort   = 8443
-	serverName = name + "." + namespace + ".svc"
+	namespace = "credential-provider-aws-e2e"
+	release   = "credential-provider-aws"
+	name      = "credential-provider-aws"
+	chartDir  = "../../charts/credential-provider-aws"
+	gatewaySA = "e2e-gateway"
+	otherSA   = "e2e-other"
+	grpcPort  = 8443
 )
 
 //go:embed fake-pod-identity.yaml
@@ -114,14 +115,17 @@ var _ = BeforeSuite(func() {
 		return err
 	}).Should(Succeed(), diagnostics)
 
-	By("port-forwarding to the provider")
-	local := portForward(cfg, readyPod())
+	By("port-forwarding to the leader")
+	// The leader advertises its own pod IP and its certificate is issued for that IP, so the
+	// client dials that pod and verifies the certificate against the IP, as cluster-gateway does.
+	pod, podIP := leaderPod()
+	local := portForward(cfg, pod)
 	secret, err := kube.CoreV1().Secrets(namespace).Get(ctx, registration.SecretName("aws"), metav1.GetOptions{})
 	Expect(err).NotTo(HaveOccurred())
 	pool := x509.NewCertPool()
 	Expect(pool.AppendCertsFromPEM(secret.Data[registration.KeyCA])).To(BeTrue(), "ca.crt holds no PEM certificate")
 	conn, err = grpc.NewClient(fmt.Sprintf("passthrough:///127.0.0.1:%d", local),
-		grpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{RootCAs: pool, ServerName: serverName, MinVersion: tls.VersionTLS12})))
+		grpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{RootCAs: pool, ServerName: podIP, MinVersion: tls.VersionTLS12})))
 	Expect(err).NotTo(HaveOccurred())
 	client = v1alpha1.NewCredentialProviderClient(conn)
 })
@@ -202,26 +206,31 @@ func createManifest(manifest []byte) {
 func deploymentReady(deployment string) func() bool {
 	return func() bool {
 		d, err := kube.AppsV1().Deployments(namespace).Get(ctx, deployment, metav1.GetOptions{})
-		return err == nil && d.Status.ReadyReplicas == 1
+		return err == nil && d.Spec.Replicas != nil && *d.Spec.Replicas > 0 && d.Status.ReadyReplicas == *d.Spec.Replicas
 	}
 }
 
-// readyPod returns the name of the ready pod behind the provider's Service.
-func readyPod() string {
+// leaderPod returns the name and IP of the pod whose address is in the registration Secret.
+func leaderPod() (string, string) {
 	GinkgoHelper()
+	secret, err := kube.CoreV1().Secrets(namespace).Get(ctx, registration.SecretName("aws"), metav1.GetOptions{})
+	Expect(err).NotTo(HaveOccurred())
+	endpoint := string(secret.Data[registration.KeyEndpoint])
+	host, port, err := net.SplitHostPort(endpoint)
+	Expect(err).NotTo(HaveOccurred(), "endpoint %q", endpoint)
+	Expect(port).To(Equal(strconv.Itoa(grpcPort)), "endpoint %q", endpoint)
+	Expect(net.ParseIP(host)).NotTo(BeNil(), "endpoint %q does not hold a pod IP", endpoint)
 	svc, err := kube.CoreV1().Services(namespace).Get(ctx, name, metav1.GetOptions{})
 	Expect(err).NotTo(HaveOccurred())
 	pods, err := kube.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{LabelSelector: labels.SelectorFromSet(svc.Spec.Selector).String()})
 	Expect(err).NotTo(HaveOccurred())
 	for _, p := range pods.Items {
-		for _, c := range p.Status.Conditions {
-			if c.Type == corev1.PodReady && c.Status == corev1.ConditionTrue {
-				return p.Name
-			}
+		if p.Status.PodIP == host {
+			return p.Name, host
 		}
 	}
-	Fail("no ready pod behind the Service " + name)
-	return ""
+	Fail("no provider pod has the advertised IP " + host)
+	return "", ""
 }
 
 // portForward forwards a free local port to the provider's gRPC port on pod and returns the local port.
