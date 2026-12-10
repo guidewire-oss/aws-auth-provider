@@ -92,9 +92,24 @@ var _ = Describe("credential-provider-aws on a cluster", func() {
 		Expect(s.Data).To(HaveKey(registration.KeyCapabilities))
 		Expect(s.Data).To(HaveKey(registration.KeySchema))
 		Expect(string(s.Data["identities"])).To(Equal("podIdentity"))
-		// leaderPod fails when the endpoint is not the IP of one of the provider's pods.
-		_, podIP := leaderPod()
-		Expect(string(s.Data[registration.KeyEndpoint])).To(Equal(net.JoinHostPort(podIP, strconv.Itoa(grpcPort))))
+		Expect(string(s.Data[registration.KeyEndpoint])).To(Equal(net.JoinHostPort(serviceHost, strconv.Itoa(grpcPort))))
+		// The registered CA is the bundle of the shared serving certificate Secret.
+		cert, err := kube.CoreV1().Secrets(namespace).Get(ctx, name+"-serving-cert", metav1.GetOptions{})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(s.Data[registration.KeyCA]).To(Equal(cert.Data["ca.crt"]))
+	})
+
+	It("answers on every pod, leader or not, with the registered CA", func() {
+		pods := providerPods()
+		Expect(pods).To(HaveLen(2))
+		for _, pod := range pods {
+			c := dialPod(pod)
+			callCtx, cancel := context.WithTimeout(withToken(token(gatewaySA, audience)), awsTimeout)
+			_, err := v1alpha1.NewCredentialProviderClient(c).DescribeCluster(callCtx, &v1alpha1.DescribeClusterRequest{Cluster: "e2e-" + pod, ConfigJson: config(allowedRole)})
+			cancel()
+			expectRejectedByAWS(err, "e2e-"+pod)
+			Expect(c.Close()).To(Succeed())
+		}
 	})
 
 	It("runs two ready replicas by default", func() {
@@ -107,8 +122,8 @@ var _ = Describe("credential-provider-aws on a cluster", func() {
 	It("holds its Lease", func() {
 		lease, err := kube.CoordinationV1().Leases(namespace).Get(ctx, leader.LeaseName("aws"), metav1.GetOptions{})
 		Expect(err).NotTo(HaveOccurred())
-		pod, _ := leaderPod()
-		Expect(lease.Spec.HolderIdentity).To(HaveValue(Equal(pod)))
+		Expect(lease.Spec.HolderIdentity).NotTo(BeNil())
+		Expect(providerPods()).To(ContainElement(*lease.Spec.HolderIdentity))
 		Expect(lease.Spec.RenewTime).NotTo(BeNil())
 		renewed := lease.Spec.RenewTime.Time
 		Eventually(func() time.Time {

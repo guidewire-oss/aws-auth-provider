@@ -8,6 +8,8 @@ metadata:
     {{- include "credential-provider-aws.labels" . | nindent 4 }}
 spec:
   minAvailable: 1
+  {{- /* A pod that is not ready (its cloud identity fails) may always be evicted, so a drain never hangs on it. */}}
+  unhealthyPodEvictionPolicy: AlwaysAllow
   selector:
     matchLabels:
       {{- include "credential-provider-aws.selectorLabels" . | nindent 6 }}

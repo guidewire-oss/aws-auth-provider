@@ -24,7 +24,8 @@ import (
 
 var _ = Describe("commonLabels", func() {
 	// tls.secretName adds the Service.
-	const allObjects = minimal + "podDisruptionBudget:\n  enabled: true\ntls:\n  secretName: provider-tls\n"
+	// The defaults render every kind, the serving certificate Secret included.
+	const allObjects = minimal
 	const withLabels = allObjects + "commonLabels:\n  team: platform\n  cost-center: \"42\"\n"
 	want := map[string]string{"team": "platform", "cost-center": "42"}
 
