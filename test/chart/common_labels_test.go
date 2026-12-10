@@ -23,7 +23,6 @@ import (
 )
 
 var _ = Describe("commonLabels", func() {
-	// tls.secretName adds the Service.
 	// The defaults render every kind, the serving certificate Secret included.
 	const allObjects = minimal
 	const withLabels = allObjects + "commonLabels:\n  team: platform\n  cost-center: \"42\"\n"
@@ -39,6 +38,14 @@ var _ = Describe("commonLabels", func() {
 		podLabels, _, err := unstructured.NestedStringMap(objs.one("Deployment", name).Object, "spec", "template", "metadata", "labels")
 		Expect(err).NotTo(HaveOccurred())
 		Expect(podLabels).To(Equal(mergeLabels(podLabelsOf(renderOK(name, allObjects)), want)))
+	})
+
+	It("labels every object with tls.secretName", func() {
+		objs := renderOK(name, minimal+tlsValues+"commonLabels:\n  team: platform\n")
+		Expect(objs.kinds()).To(HaveLen(len(renderOK(name, minimal+tlsValues))))
+		for _, obj := range objs {
+			Expect(obj.GetLabels()).To(HaveKeyWithValue("team", "platform"), obj.GetKind())
+		}
 	})
 
 	It("changes nothing but the labels", func() {

@@ -40,6 +40,7 @@ import (
 	"google.golang.org/grpc/test/bufconn"
 	appsv1 "k8s.io/api/apps/v1"
 	authnv1 "k8s.io/api/authentication/v1"
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes/fake"
@@ -124,8 +125,13 @@ var _ = Describe("cache key and identity", func() {
 			return resp.GetStatus()
 		}, 5*time.Second).Should(Equal(healthpb.HealthCheckResponse_SERVING))
 
-		s, err := client.CoreV1().Secrets(cacheNS).Get(context.Background(), registration.SecretName("aws"), metav1.GetOptions{})
-		Expect(err).NotTo(HaveOccurred())
+		// SERVING does not wait for the registration Secret: the leader writes it on its own.
+		var s *corev1.Secret
+		Eventually(func() error {
+			var err error
+			s, err = client.CoreV1().Secrets(cacheNS).Get(context.Background(), registration.SecretName("aws"), metav1.GetOptions{})
+			return err
+		}, 5*time.Second).Should(Succeed())
 		pool := x509.NewCertPool()
 		Expect(pool.AppendCertsFromPEM(s.Data[registration.KeyCA])).To(BeTrue())
 		conn := dial(lis, credentials.NewTLS(&tls.Config{ServerName: cacheHost, RootCAs: pool, MinVersion: tls.VersionTLS12}))

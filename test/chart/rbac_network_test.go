@@ -238,6 +238,14 @@ var _ = Describe("PodDisruptionBudget", func() {
 		Entry("none with replicas 2 when not enabled", "replicas: 2\npodDisruptionBudget:\n  enabled: false\n", false),
 		Entry("one when enabled with replicas 2", "podDisruptionBudget:\n  enabled: true\nreplicas: 2\n", true),
 	)
+
+	It("leaves out unhealthyPodEvictionPolicy before Kubernetes 1.27", func() {
+		objs, err := helmTemplate(name, "vela-system", minimal, "--kube-version", "1.26.0")
+		Expect(err).NotTo(HaveOccurred())
+		pdbs := ofKind(objs, "PodDisruptionBudget")
+		Expect(pdbs).To(HaveLen(1))
+		Expect(as[policyv1.PodDisruptionBudget](pdbs[0]).Spec.UnhealthyPodEvictionPolicy).To(BeNil())
+	})
 })
 
 func ptrTo[T any](v T) *T { return &v }

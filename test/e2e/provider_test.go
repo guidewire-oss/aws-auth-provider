@@ -104,8 +104,14 @@ var _ = Describe("credential-provider-aws on a cluster", func() {
 		Expect(pods).To(HaveLen(2))
 		for _, pod := range pods {
 			c := dialPod(pod)
+			// A call that fails in the provider's schema check needs no AWS, so it proves that the pod answers.
+			schemaCtx, cancelSchema := context.WithTimeout(withToken(token(gatewaySA, audience)), 30*time.Second)
+			noRegion := []byte(fmt.Sprintf(`{"clusterName":"e2e","roleArn":%q,"externalId":"e2e"}`, allowedRole))
+			_, err := v1alpha1.NewCredentialProviderClient(c).DescribeCluster(schemaCtx, &v1alpha1.DescribeClusterRequest{Cluster: "e2e-schema-" + pod, ConfigJson: noRegion})
+			cancelSchema()
+			Expect(status.Code(err)).To(Equal(codes.InvalidArgument), "pod %s: %v", pod, err)
 			callCtx, cancel := context.WithTimeout(withToken(token(gatewaySA, audience)), awsTimeout)
-			_, err := v1alpha1.NewCredentialProviderClient(c).DescribeCluster(callCtx, &v1alpha1.DescribeClusterRequest{Cluster: "e2e-" + pod, ConfigJson: config(allowedRole)})
+			_, err = v1alpha1.NewCredentialProviderClient(c).DescribeCluster(callCtx, &v1alpha1.DescribeClusterRequest{Cluster: "e2e-" + pod, ConfigJson: config(allowedRole)})
 			cancel()
 			expectRejectedByAWS(err, "e2e-"+pod)
 			Expect(c.Close()).To(Succeed())
@@ -145,17 +151,18 @@ var _ = Describe("credential-provider-aws on a cluster", func() {
 		Expect(status.Code(err)).To(Equal(codes.Unauthenticated), "%v", err)
 	})
 
-	// The SDK's Authenticator answers Unauthenticated, not PermissionDenied, for a caller other than the allowed one.
+	// The SDK's Authenticator answers Unauthenticated, not PermissionDenied, for a caller other than the allowed one,
+	// and the message starts with "caller not allowed: " followed by the cause.
 	It("refuses a token of another ServiceAccount", func() {
 		err := getCredential(token(otherSA, audience), "e2e-other-sa", config(allowedRole), 30*time.Second)
 		Expect(status.Code(err)).To(Equal(codes.Unauthenticated), "%v", err)
-		Expect(status.Convert(err).Message()).To(Equal("caller not allowed"))
+		Expect(status.Convert(err).Message()).To(HavePrefix("caller not allowed: "))
 	})
 
 	It("refuses a token for another audience", func() {
 		err := getCredential(token(gatewaySA, "e2e-other-audience"), "e2e-other-audience", config(allowedRole), 30*time.Second)
 		Expect(status.Code(err)).To(Equal(codes.Unauthenticated), "%v", err)
-		Expect(status.Convert(err).Message()).To(Equal("caller not allowed"))
+		Expect(status.Convert(err).Message()).To(HavePrefix("caller not allowed: "))
 	})
 
 	It("refuses a config that breaks the schema", func() {

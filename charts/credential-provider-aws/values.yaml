@@ -37,7 +37,7 @@ leaderElection:
 # Required: at least one IAM role ARN the provider may assume; may contain {cluster}.
 allowedRoles: []
 # Hub identity for a spoke whose config sets no identity: podIdentity or irsa; empty means podIdentity.
-# IRSA is used only for a spoke with identity: irsa, or for every spoke when this is irsa. With IRSA only
+# IRSA is used only for a spoke with identity: irsa, or for every spoke without identity when this is irsa. With IRSA only
 # (irsa.roleArn and no Pod Identity association), set irsa here: otherwise the provider does not start,
 # and its log says that the default identity podIdentity is not available in the pod.
 defaultIdentity: ""

@@ -173,6 +173,7 @@ var _ = Describe("Deployment", func() {
 		func(values string) {
 			d := deployment(minimal + values)
 			Expect(d.Spec.Strategy.Type).To(Equal(appsv1.RollingUpdateDeploymentStrategyType))
+			Expect(d.Spec.Strategy.RollingUpdate.MaxSurge).To(Equal(ptrTo(intstr.FromInt32(1))))
 			Expect(d.Spec.Strategy.RollingUpdate.MaxUnavailable).To(Equal(ptrTo(intstr.FromInt32(0))))
 			Expect(d.Spec.Template.Spec.Containers[0].Args).NotTo(ContainElement("--advertise-pod-ip"))
 		},

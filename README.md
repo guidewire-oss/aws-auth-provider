@@ -200,9 +200,10 @@ allowedRoles:
   - arn:aws:iam::222222222222:role/vela-{cluster}
 ```
 
-For IRSA, add the hub role, and `AWS_REGION` when the pod has no Pod Identity association:
+For IRSA only, add the hub role, `defaultIdentity: irsa`, and `AWS_REGION` when the pod has no Pod Identity association:
 
 ```yaml
+defaultIdentity: irsa
 irsa:
   roleArn: arn:aws:iam::111111111111:role/vela-credential-provider
 extraEnv:
@@ -300,7 +301,7 @@ Upgrading from a chart version that advertised the leader's pod IP (`--advertise
 
 ### Disruption budget
 
-The chart renders a PodDisruptionBudget with `minAvailable: 1` when `replicas` is above 1, so a node drain keeps one ready pod behind the Service. It sets `unhealthyPodEvictionPolicy: AlwaysAllow`, so a pod that is not ready (for example, during an identity outage) can always be evicted and a drain never hangs on it. Set `podDisruptionBudget.enabled: false` to render none.
+The chart renders a PodDisruptionBudget with `minAvailable: 1` when `replicas` is above 1, so a node drain keeps one ready pod behind the Service. On Kubernetes 1.27 and later it sets `unhealthyPodEvictionPolicy: AlwaysAllow`, so a pod that is not ready (for example, during an identity outage) can always be evicted and a drain never hangs on it. Set `podDisruptionBudget.enabled: false` to render none.
 
 ### Serving certificate
 
@@ -308,7 +309,7 @@ Without `tls.secretName`, the chart creates the Secret `credential-provider-aws-
 
 The leader renews the serving certificate (valid 1 year) when two thirds of its life have passed, with the same CA. It replaces the CA (valid 10 years) in three steps 10 minutes apart: first the new CA is trusted, then it signs, then the old CA is dropped. cluster-gateway never meets a certificate that it does not trust. See the SDK's README for the details.
 
-The Secret holds the CA key: anyone who can read it can issue a certificate that cluster-gateway trusts for this provider. Only the provider's ServiceAccount gets access to it from this chart. Helm keeps the Secret on uninstall; delete it to start again with a new CA. If it is emptied, the leader starts again with a new CA, and the pods keep serving the certificate they loaded until the new one arrives.
+The Secret holds the CA key: anyone who can read it can issue a certificate that cluster-gateway trusts for this provider. Only the provider's ServiceAccount gets access to it from this chart. All pods share that ServiceAccount and each can become the leader, so each pod can read and update the Secret. Helm keeps the Secret on uninstall; delete it to start again with a new CA. If it is emptied, the leader starts again with a new CA, and the pods keep serving the certificate they loaded until the new one arrives.
 
 With `tls.secretName` (for example, a cert-manager Certificate), the chart creates no such Secret; every pod mounts yours and reloads it when it changes.
 
@@ -361,7 +362,7 @@ Treat the policy as a second line. The install namespace usually also holds othe
 
 ### Kubernetes access
 
-The chart grants the provider's ServiceAccount only what the provider uses. In the release namespace: `create` on Secrets, and `get` and `update` on the Secret `cluster-credential-provider-aws`; `get` on the Deployment `credential-provider-aws`; `create` on Leases, and `get` and `update` on the Lease `credential-provider-aws`. Cluster-wide: `create` on `tokenreviews`, to check callers. Kubernetes cannot limit `create` to a name, so a compromised provider could create new Secrets in the namespace, although it cannot read or change any other existing Secret.
+The chart grants the provider's ServiceAccount only what the provider uses. In the release namespace: `create` on Secrets, and `get` and `update` on the Secret `cluster-credential-provider-aws`; without `tls.secretName`, `get`, `list`, `watch` and `update` on the Secret `credential-provider-aws-serving-cert`; `get` on the Deployment `credential-provider-aws`; `create` on Leases, and `get` and `update` on the Lease `credential-provider-aws`. Cluster-wide: `create` on `tokenreviews`, to check callers. Kubernetes cannot limit `create` to a name, so a compromised provider could create new Secrets in the namespace, although it cannot read or change any other existing Secret.
 
 ### Uninstalling
 
@@ -369,7 +370,7 @@ The chart grants the provider's ServiceAccount only what the provider uses. In t
 helm uninstall credential-provider-aws -n vela-system
 ```
 
-This removes everything the chart created, including the Deployment. Kubernetes then removes the registration Secret `cluster-credential-provider-aws`, because the Deployment owns it. The Lease `credential-provider-aws` is not owned by anything and stays until you delete it. The IAM roles and any Pod Identity association are not touched.
+This removes everything the chart created, including the Deployment, except the Secret `credential-provider-aws-serving-cert`. Helm keeps that Secret because it holds the CA that cluster-gateway trusts. Delete it to start again with a new CA. Kubernetes then removes the registration Secret `cluster-credential-provider-aws`, because the Deployment owns it. The Lease `credential-provider-aws` is not owned by anything and stays until you delete it. The IAM roles and any Pod Identity association are not touched.
 
 ## Errors
 
